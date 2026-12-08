@@ -294,7 +294,6 @@ app.get('/finalizar_compra', verificarLogado, async (req, res) => {
             const ultimoLink = req.session.ultimoLinkWpp || '';
             return res.render('confirmacao', { linkWpp: ultimoLink, pedidoId: ultimoId });
         }
-        cosole.log(ultimoId)
         return res.redirect('/catalogo');
     }
 
@@ -752,16 +751,26 @@ app.post('/novo_produto', verificarLogado, verificarAdmin, async (req, res) => {
         return res.status(500).send('Erro ao salvar produto.');
     }
 });
-app.get('/excluir_produto/:id', verificarLogado, verificarAdmin, async (req, res) => {
+async function excluirOuDesativarProduto(req, res) {
     const id = parseInt(req.params.id, 10);
+    const destino = req.get('Referer') || '/dashboard';
     try {
         await prisma.produto.delete({ where: { id } });
-        return res.redirect('/dashboard');
+        return res.redirect(destino);
     } catch (error) {
+        if (error.code === 'P2003') {
+            await prisma.produto.update({
+                where: { id },
+                data: { ativo: false }
+            });
+            return res.redirect(destino);
+        }
         console.error(error);
         return res.status(500).send('Erro ao excluir produto.');
     }
-});
+}
+app.get('/excluir_produto/:id', verificarLogado, verificarAdmin, excluirOuDesativarProduto);
+app.post('/produtos/excluir/:id', verificarLogado, verificarAdmin, excluirOuDesativarProduto);
 
 app.get('/pedidos', verificarLogado, verificarAdmin, async (req, res) => {
     try {
