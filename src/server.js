@@ -150,34 +150,32 @@ app.get('/logout', (req, res) => {
 app.get('/catalogo', verificarLogado, async (req, res) => {
     const { pesquisa, categoria, preco_max } = req.query;
     try {
-        const filtros = {OR: [
+        const filtros = {
+            ativo: true,
+            OR: [
                 { imagem: { not: null } },
                 { descricao: { not: null } }
-            ]};
-        if (pesquisa) {
-            filtros.nome = { contains: pesquisa };
-        }
-        if (categoria) {
-            filtros.tipo = categoria;
-        }
-        if (preco_max) {
-            filtros.preco = { lte: parseFloat(preco_max) };
-        }
-            // Dentro da sua rota GET '/catalogo' (ou '/')
-const feedbacksAprovados = await prisma.pedido.findMany({
-    where: {
-        feedbackPublicado: true,
-        feedback: { not: null }
-    },
-    include: {
-        cliente: true // Ajuste se o relacionamento com usuário se chamar 'usuario' no seu schema
-    },
-    orderBy: { id: 'desc' },
-    take: 10
-});
+            ]
+        };
+        if (pesquisa) filtros.nome = { contains: pesquisa };
+        if (categoria) filtros.tipo = categoria;
+        if (preco_max) filtros.preco = { lte: parseFloat(preco_max) };
 
-        const produtos = await prisma.produto.findMany({ where: filtros });
-        return res.render('catalogo', { produtos, nome_usuario: req.session.nomeUsuario, produtos, feedbacksAprovados });
+        const [feedbacksAprovados, produtos] = await Promise.all([
+            prisma.pedido.findMany({
+                where: { feedbackPublicado: true, feedback: { not: null } },
+                include: { cliente: true },
+                orderBy: { id: 'desc' },
+                take: 10
+            }),
+            prisma.produto.findMany({ where: filtros, orderBy: { id: 'desc' } })
+        ]);
+
+        return res.render('catalogo', {
+            produtos,
+            nome_usuario: req.session.nomeUsuario,
+            feedbacksAprovados
+        });
     } catch (error) {
         console.error(error);
         return res.status(500).send('Erro ao carregar o catálogo.');
@@ -413,14 +411,12 @@ app.post('/admin/pedidos/:id/publicar-feedback', verificarLogado, verificarAdmin
         return res.status(500).send('Erro ao moderar feedback.');
     }
 });
+// READ (Dashboard - apenas produtos ativos)
 app.get('/dashboard', verificarLogado, verificarAdmin, async (req, res) => {
     try {
         const [produtos, pedidos, resumoMensal] = await Promise.all([
-            prisma.produto.findMany(),
-            prisma.pedido.findMany({
-                include: { cliente: true },
-                orderBy: { id: 'desc' }
-            }),
+            prisma.produto.findMany({ where: { ativo: true }, orderBy: { id: 'desc' } }),
+            prisma.pedido.findMany({ include: { cliente: true }, orderBy: { id: 'desc' } }),
             gerarResumoFinanceiro({ tipo: 'mensal' })
         ]);
 
@@ -480,6 +476,7 @@ app.post('/admin/feedbacks/:id/alternar', verificarLogado, verificarAdmin,async 
     }
 });
 // Insumos / Materiais -> views/planilha_insumos.html
+// READ
 app.get('/insumos', verificarLogado, verificarAdmin, async (req, res) => {
     try {
         const insumos = await prisma.insumo.findMany({ orderBy: { id: 'desc' } });
@@ -494,6 +491,7 @@ app.get('/insumos', verificarLogado, verificarAdmin, async (req, res) => {
     }
 });
 
+// CREATE & UPDATE
 app.post('/insumos', verificarLogado, verificarAdmin, async (req, res) => {
     const { id, nome, qtd_total, qtd_disponivel, custo_total } = req.body;
     try {
@@ -511,18 +509,23 @@ app.post('/insumos', verificarLogado, verificarAdmin, async (req, res) => {
     }
 });
 
+// DELETE
 app.post('/insumos/excluir/:id', verificarLogado, verificarAdmin, async (req, res) => {
     const id = parseInt(req.params.id, 10);
     try {
         await prisma.insumo.delete({ where: { id } });
         return res.redirect('/insumos?ok=1');
     } catch (error) {
+        if (error.code === 'P2003') {
+            return res.status(400).send('Não é possível excluir este insumo pois ele faz parte da receita de uma flor ou buquê.');
+        }
         console.error(error);
-        return res.status(400).send('Não foi possível excluir o insumo (ele pode estar em uso em alguma flor ou buquê).');
+        return res.status(500).send('Erro ao excluir insumo.');
     }
 });
 
 // Flores -> views/planilha_flores.html
+// READ
 app.get('/flores', verificarLogado, verificarAdmin, async (req, res) => {
     try {
         const [flores, insumos, config] = await Promise.all([
@@ -547,6 +550,7 @@ app.get('/flores', verificarLogado, verificarAdmin, async (req, res) => {
     }
 });
 
+// CREATE & UPDATE
 app.post('/flores', verificarLogado, verificarAdmin, async (req, res) => {
     const { id, nome, tempo_confeccao_min, insumo_id, quantidade_insumo } = req.body;
     try {
@@ -564,14 +568,18 @@ app.post('/flores', verificarLogado, verificarAdmin, async (req, res) => {
     }
 });
 
+// DELETE
 app.post('/flores/excluir/:id', verificarLogado, verificarAdmin, async (req, res) => {
     const id = parseInt(req.params.id, 10);
     try {
         await prisma.flor.delete({ where: { id } });
         return res.redirect('/flores?ok=1');
     } catch (error) {
+        if (error.code === 'P2003') {
+            return res.status(400).send('Não é possível excluir esta flor pois ela está vinculada a um buquê.');
+        }
         console.error(error);
-        return res.status(400).send('Não foi possível excluir a flor (ela pode estar em uso em algum buquê).');
+        return res.status(500).send('Erro ao excluir flor.');
     }
 });
 
@@ -580,6 +588,7 @@ app.get('/precificacao', verificarLogado, verificarAdmin, async (req, res) => {
     try {
         const [produtos, flores, insumos, config] = await Promise.all([
             prisma.produto.findMany({
+                where: { ativo: true },
                 include: {
                     flores: { include: { flor: true } },
                     insumos: { include: { insumo: true } }
@@ -604,7 +613,6 @@ app.get('/precificacao', verificarLogado, verificarAdmin, async (req, res) => {
         return res.status(500).send('Erro ao carregar tela de precificação.');
     }
 });
-
 app.post('/configuracao-financeira', verificarLogado, verificarAdmin, async (req, res) => {
     const { valor_hora, margem_padrao } = req.body;
     try {
@@ -687,63 +695,63 @@ app.get('/relatorio.pdf', verificarLogado, verificarAdmin, async (req, res) => {
     }
 });
 
-app.get('/novo_produto', verificarLogado, verificarAdmin, async(req, res) => {
+app.get('/novo_produto', verificarLogado, verificarAdmin, async (req, res) => {
     const produtos = await prisma.produto.findMany({
+        where: { ativo: true },
         orderBy: { nome: 'asc' }
     });
     res.render('novo_produto.html', { produtos });
 });
 
+// CREATE & UPDATE (Vitrine)
 app.post('/novo_produto', verificarLogado, verificarAdmin, async (req, res) => {
-    const {id,
-        nome,
-        descricao,
-        preco,
-        imagem,
-        tipo,
-        tamanho,
-        cor_principal,
-        tempo_montagem_min,
-        margem_lucro,
-        preco_manual // manual
+    const {
+        id, nome, descricao, preco, imagem, tipo,
+        tamanho, cor_principal, tempo_montagem_min, margem_lucro, preco_manual
     } = req.body;
 
     const usarPrecoManual = preco_manual === 'true' || preco_manual === 'on' || preco_manual === true;
 
     try {
         if (id) {
+            const dadosAtualizacao = {
+                nome: String(nome).trim(),
+                descricao: descricao || 'Buquê artesanal em chenille.',
+                tipo: tipo || 'Buquê Completo',
+                tamanho: tamanho || 'Médio',
+                corPrincipal: cor_principal || 'Variado',
+                ...(imagem ? { imagem } : {})
+            };
+
+            if (preco !== undefined && preco !== '') {
+                dadosAtualizacao.preco = Number(preco);
+                dadosAtualizacao.precoManual = usarPrecoManual;
+            }
+
             await prisma.produto.update({
                 where: { id: Number(id) },
-                data: {
-                    nome: String(nome).trim(),
-                    descricao: descricao || 'Buquê artesanal em chenille.',
-                    tipo: tipo || 'Buquê Completo',
-                    tamanho: tamanho || 'Médio',
-                    corPrincipal: cor_principal || 'Variado',
-                    ...(imagem ? { imagem } : {})
-                }
-            });}
-            else{ 
-        await salvarBuquePrecificado({
-            nome,
-            descricao,
-            tipo,
-            imagem: imagem || '',
-            tamanho: tamanho || 'Padrão',
-            corPrincipal: cor_principal || 'Variado',
-            tempoMontagemMin: Number(tempo_montagem_min) || 0,
-            margemLucro: margem_lucro !== undefined && margem_lucro !== '' ? Number(margem_lucro) : undefined,
-            precoManual: usarPrecoManual,
-            precoInformado: preco !== undefined && preco !== '' ? Number(preco) : undefined
-        });
-    }
+                data: dadosAtualizacao
+            });
+        } else {
+            await salvarBuquePrecificado({
+                nome,
+                descricao,
+                tipo,
+                imagem: imagem || '',
+                tamanho: tamanho || 'Padrão',
+                corPrincipal: cor_principal || 'Variado',
+                tempoMontagemMin: Number(tempo_montagem_min) || 0,
+                margemLucro: margem_lucro !== undefined && margem_lucro !== '' ? Number(margem_lucro) : undefined,
+                precoManual: usarPrecoManual,
+                precoInformado: preco !== undefined && preco !== '' ? Number(preco) : undefined
+            });
+        }
         return res.redirect('/dashboard');
     } catch (error) {
         console.error(error);
-        return res.status(500).send('Erro ao cadastrar novo produto.');
+        return res.status(500).send('Erro ao salvar produto.');
     }
 });
-
 app.get('/excluir_produto/:id', verificarLogado, verificarAdmin, async (req, res) => {
     const id = parseInt(req.params.id, 10);
     try {
@@ -789,31 +797,49 @@ app.post('/atualizar_pedido/:id', verificarLogado, verificarAdmin, async (req, r
     }
 });
 
+// READ/ LER
 app.get('/custos', verificarLogado, verificarAdmin, async (req, res) => {
     try {
         const lista_custos = await prisma.custo.findMany({ orderBy: { id: 'desc' } });
-        return res.render('custos', { lista_custos });
+        return res.render('custos', { lista_custos, nome_usuario: req.session.nomeUsuario });
     } catch (error) {
         console.error(error);
         return res.status(500).send('Erro ao carregar custos.');
     }
 });
 
+// CREATE & UPDATE
 app.post('/custos', verificarLogado, verificarAdmin, async (req, res) => {
-    const { descricao, categoria, valor, data } = req.body;
+    const { id, descricao, categoria, valor, data } = req.body;
     try {
-        await prisma.custo.create({
-            data: {
-                descricao,
-                categoria: categoria || 'Operacional',
-                valor: parseFloat(valor) || 0,
-                data: data ? new Date(data) : new Date()
-            }
-        });
+        const dados = {
+            descricao: String(descricao).trim(),
+            categoria: categoria || 'Operacional',
+            valor: parseFloat(valor) || 0,
+            data: data ? new Date(`${data}T12:00:00`) : new Date()
+        };
+
+        if (id) {
+            await prisma.custo.update({ where: { id: Number(id) }, data: dados });
+        } else {
+            await prisma.custo.create({ data: dados });
+        }
         return res.redirect('/custos');
     } catch (error) {
         console.error(error);
-        return res.status(500).send('Erro ao registrar custo.');
+        return res.status(500).send('Erro ao salvar custo.');
+    }
+});
+
+// DELETAR
+app.post('/custos/excluir/:id', verificarLogado, verificarAdmin, async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    try {
+        await prisma.custo.delete({ where: { id } });
+        return res.redirect('/custos');
+    } catch (error) {
+        console.error(error);
+        return res.status(500).send('Erro ao excluir custo.');
     }
 });
 

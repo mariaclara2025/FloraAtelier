@@ -34,13 +34,15 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <!-- Formulário de Flor -->
-            <form action="/flores" method="POST" class="bg-white border border-purple-100 rounded-3xl p-6 shadow-sm space-y-4">
-                <h2 class="font-serif text-lg font-bold text-slate-900">Montar Flor e Calcular Custo</h2>
+            <form id="form-flor" action="/flores" method="POST" class="bg-white border border-purple-100 rounded-3xl p-6 shadow-sm space-y-4">
+                <input type="hidden" name="id" id="flor-id">
+
+                <h2 id="titulo-form" class="font-serif text-lg font-bold text-slate-900">Montar Flor e Calcular Custo</h2>
                 <p class="text-xs text-slate-400">Valor/hora atual: <strong class="text-purple-700">R$ <%= Number(config?.valorHora || 0).toFixed(2) %></strong>. Adicione os insumos usados (hastes, arame, fita floral, cola quente...).</p>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-600 mb-1">Nome da Flor</label>
-                    <input type="text" name="nome" required placeholder="Ex.: Girassol, Margarida, Matinho Médio" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    <input type="text" id="flor-nome" name="nome" required placeholder="Ex.: Girassol, Margarida, Matinho Médio" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
                 </div>
 
                 <div>
@@ -65,6 +67,7 @@
                                 <% }); %>
                             </select>
                             <input type="number" step="0.01" min="0.01" name="quantidade_insumo" placeholder="Qtd" class="w-20 border border-slate-200 rounded-xl px-2 py-2 text-xs qtd-insumo">
+                            <button type="button" onclick="removerLinhaInsumo(this)" title="Remover linha" class="text-xs font-bold text-rose-400 hover:text-rose-600 px-1.5">✕</button>
                         </div>
                     </div>
                 </div>
@@ -84,9 +87,14 @@
                     </div>
                 </div>
 
-                <button type="submit" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-3 rounded-xl transition-all">
-                    Salvar Flor e Atualizar Buquês
-                </button>
+                <div class="flex gap-2">
+                    <button type="submit" id="btn-submit" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-3 rounded-xl transition-all">
+                        Salvar Flor e Atualizar Buquês
+                    </button>
+                    <button type="button" id="btn-cancelar" onclick="cancelarEdicao()" class="hidden px-4 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs py-3 rounded-xl transition-all">
+                        Cancelar
+                    </button>
+                </div>
             </form>
 
             <!-- Lista de Flores -->
@@ -101,7 +109,7 @@
                                 <th class="py-3 px-4">Materiais</th>
                                 <th class="py-3 px-4">Mão de Obra</th>
                                 <th class="py-3 px-4">Custo Total</th>
-                                <th class="py-3 px-4 text-center">Ação</th>
+                                <th class="py-3 px-4 text-center">Ações</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-sm">
@@ -119,9 +127,22 @@
                                     <td class="py-3 px-4 font-mono text-xs">R$ <%= Number(fl.custoMateriais || 0).toFixed(2) %></td>
                                     <td class="py-3 px-4 font-mono text-xs">R$ <%= Number(fl.custoMaoDeObra || 0).toFixed(2) %></td>
                                     <td class="py-3 px-4 font-mono font-bold text-purple-700">R$ <%= Number(fl.custoTotal || 0).toFixed(2) %></td>
-                                    <td class="py-3 px-4 text-center">
-                                        <form action="/flores/excluir/<%= fl.id %>" method="POST" class="inline">
-                                            <button type="submit" class="text-xs font-bold text-rose-500 hover:underline">Excluir</button>
+                                    <td class="py-3 px-4 text-center whitespace-nowrap space-x-1">
+                                        <button type="button"
+                                            data-flor="<%= JSON.stringify({
+                                                id: fl.id,
+                                                nome: fl.nome,
+                                                tempoConfeccaoMin: fl.tempoConfeccaoMin || 0,
+                                                insumos: (fl.insumos || []).map(i => ({ insumoId: i.insumoId, quantidade: i.quantidade }))
+                                            }) %>"
+                                            onclick="editarFlor(JSON.parse(this.dataset.flor))"
+                                            class="text-xs font-bold text-purple-600 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-lg transition-colors">
+                                            Editar
+                                        </button>
+                                        <form action="/flores/excluir/<%= fl.id %>" method="POST" class="inline" onsubmit="return confirm('Deseja realmente excluir esta flor?');">
+                                            <button type="submit" class="text-xs font-bold text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg transition-colors">
+                                                Excluir
+                                            </button>
                                         </form>
                                     </td>
                                 </tr>
@@ -141,15 +162,73 @@
     <script>
         const VALOR_HORA_FLOR = Number("<%= Number(config?.valorHora || 0) %>");
 
-        function adicionarLinhaInsumo() {
+        function adicionarLinhaInsumo(insumoId = '', quantidade = '') {
             const container = document.getElementById('lista_insumos_flor');
             const primeira = container.querySelector('.linha-insumo');
             const clone = primeira.cloneNode(true);
-            clone.querySelector('.select-insumo').value = '';
-            clone.querySelector('.qtd-insumo').value = '';
+            clone.querySelector('.select-insumo').value = insumoId;
+            clone.querySelector('.qtd-insumo').value = quantidade;
             container.appendChild(clone);
             ligarEventos();
             calcularFlorPreview();
+        }
+
+        function removerLinhaInsumo(btn) {
+            const container = document.getElementById('lista_insumos_flor');
+            const linhas = container.querySelectorAll('.linha-insumo');
+            if (linhas.length > 1) {
+                btn.closest('.linha-insumo').remove();
+            } else {
+                linhas[0].querySelector('.select-insumo').value = '';
+                linhas[0].querySelector('.qtd-insumo').value = '';
+            }
+            calcularFlorPreview();
+        }
+
+        function limparLinhasInsumo() {
+            const container = document.getElementById('lista_insumos_flor');
+            const linhas = container.querySelectorAll('.linha-insumo');
+            linhas.forEach((linha, index) => {
+                if (index > 0) linha.remove();
+            });
+            linhas[0].querySelector('.select-insumo').value = '';
+            linhas[0].querySelector('.qtd-insumo').value = '';
+        }
+
+        function editarFlor(flor) {
+            document.getElementById('flor-id').value = flor.id;
+            document.getElementById('flor-nome').value = flor.nome;
+            document.getElementById('tempo_confeccao_min').value = flor.tempoConfeccaoMin;
+
+            limparLinhasInsumo();
+
+            if (flor.insumos && flor.insumos.length > 0) {
+                const primeira = document.querySelector('#lista_insumos_flor .linha-insumo');
+                primeira.querySelector('.select-insumo').value = flor.insumos[0].insumoId;
+                primeira.querySelector('.qtd-insumo').value = flor.insumos[0].quantidade;
+
+                for (let i = 1; i < flor.insumos.length; i++) {
+                    adicionarLinhaInsumo(flor.insumos[i].insumoId, flor.insumos[i].quantidade);
+                }
+            }
+
+            calcularFlorPreview();
+
+            document.getElementById('titulo-form').textContent = 'Editar Flor #' + flor.id;
+            document.getElementById('btn-submit').textContent = 'Atualizar Flor e Buquês';
+            document.getElementById('btn-cancelar').classList.remove('hidden');
+            document.getElementById('form-flor').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function cancelarEdicao() {
+            document.getElementById('form-flor').reset();
+            document.getElementById('flor-id').value = '';
+            limparLinhasInsumo();
+            calcularFlorPreview();
+
+            document.getElementById('titulo-form').textContent = 'Montar Flor e Calcular Custo';
+            document.getElementById('btn-submit').textContent = 'Salvar Flor e Atualizar Buquês';
+            document.getElementById('btn-cancelar').classList.add('hidden');
         }
 
         function calcularFlorPreview() {

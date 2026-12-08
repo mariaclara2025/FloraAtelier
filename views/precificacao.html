@@ -49,18 +49,20 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <!-- Formulário de Buquê / Precificação -->
-            <form action="/precificacao/buque" method="POST" class="bg-white border border-purple-100 rounded-3xl p-6 shadow-sm space-y-4">
-                <h2 class="font-serif text-lg font-bold text-slate-900">Montar e Precificar Buquê</h2>
+            <form id="form-buque" action="/precificacao/buque" method="POST" class="bg-white border border-purple-100 rounded-3xl p-6 shadow-sm space-y-4">
+                <input type="hidden" name="id" id="buque-id">
+
+                <h2 id="titulo-form" class="font-serif text-lg font-bold text-slate-900">Montar e Precificar Buquê</h2>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-600 mb-1">Nome do Buquê / Produto</label>
-                    <input type="text" name="nome" required placeholder="Ex.: Buquê Girassol & Margaridas" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    <input type="text" id="buque-nome" name="nome" required placeholder="Ex.: Buquê Girassol & Margaridas" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-bold text-slate-600 mb-1">Tipo</label>
-                        <input type="text" name="tipo" value="Buquê Completo" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                        <input type="text" id="buque-tipo" name="tipo" value="Buquê Completo" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-600 mb-1">Tempo Montagem (min)</label>
@@ -85,6 +87,7 @@
                                 <% }); %>
                             </select>
                             <input type="number" min="1" name="quantidade_flor" placeholder="Qtd" class="w-20 border border-slate-200 rounded-xl px-2 py-2 text-xs qtd-flor">
+                            <button type="button" onclick="removerLinhaFlor(this)" title="Remover flor" class="text-xs font-bold text-rose-400 hover:text-rose-600 px-1.5">✕</button>
                         </div>
                     </div>
                 </div>
@@ -106,6 +109,7 @@
                                 <% }); %>
                             </select>
                             <input type="number" step="0.01" min="0.01" name="quantidade_insumo_extra" placeholder="Qtd" class="w-20 border border-slate-200 rounded-xl px-2 py-2 text-xs qtd-extra">
+                            <button type="button" onclick="removerLinhaExtra(this)" title="Remover insumo" class="text-xs font-bold text-rose-400 hover:text-rose-600 px-1.5">✕</button>
                         </div>
                     </div>
                 </div>
@@ -126,9 +130,14 @@
                     </div>
                 </div>
 
-                <button type="submit" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-3 rounded-xl transition-all">
-                    Salvar Buquê com Precificação Automática
-                </button>
+                <div class="flex gap-2">
+                    <button type="submit" id="btn-submit" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-3 rounded-xl transition-all">
+                        Salvar Buquê com Precificação Automática
+                    </button>
+                    <button type="button" id="btn-cancelar" onclick="cancelarEdicao()" class="hidden px-4 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs py-3 rounded-xl transition-all">
+                        Cancelar
+                    </button>
+                </div>
             </form>
 
             <!-- Tabela de Buquês Precificados -->
@@ -143,6 +152,7 @@
                                 <th class="py-3 px-4">Custo Prod.</th>
                                 <th class="py-3 px-4">Margem</th>
                                 <th class="py-3 px-4">Preço Final</th>
+                                <th class="py-3 px-4 text-center">Ações</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-sm">
@@ -159,11 +169,32 @@
                                     <td class="py-3 px-4 font-mono text-xs">R$ <%= Number(prod.custoProducao || 0).toFixed(2) %></td>
                                     <td class="py-3 px-4 font-mono text-xs text-purple-700"><%= Number(prod.margemLucro || 0).toFixed(1) %>%</td>
                                     <td class="py-3 px-4 font-mono font-bold text-emerald-700">R$ <%= Number(prod.preco || 0).toFixed(2) %></td>
+                                    <td class="py-3 px-4 text-center whitespace-nowrap space-x-1">
+                                        <button type="button"
+                                            data-buque="<%= JSON.stringify({
+                                                id: prod.id,
+                                                nome: prod.nome,
+                                                tipo: prod.tipo || 'Buquê Completo',
+                                                tempoMontagemMin: prod.tempoMontagemMin || 0,
+                                                margemLucro: prod.margemLucro || 0,
+                                                flores: (prod.flores || []).map(f => ({ florId: f.florId, quantidade: f.quantidade })),
+                                                insumos: (prod.insumos || []).map(i => ({ insumoId: i.insumoId, quantidade: i.quantidade }))
+                                            }) %>"
+                                            onclick="editarBuque(JSON.parse(this.dataset.buque))"
+                                            class="text-xs font-bold text-purple-600 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-lg transition-colors">
+                                            Editar
+                                        </button>
+                                        <form action="/produtos/excluir/<%= prod.id %>" method="POST" class="inline" onsubmit="return confirm('Deseja realmente excluir este buquê?');">
+                                            <button type="submit" class="text-xs font-bold text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg transition-colors">
+                                                Excluir
+                                            </button>
+                                        </form>
+                                    </td>
                                 </tr>
                                 <% }); %>
                             <% } else { %>
                                 <tr>
-                                    <td colspan="5" class="py-8 text-center text-xs text-slate-400 italic">Nenhum buquê cadastrado ainda.</td>
+                                    <td colspan="6" class="py-8 text-center text-xs text-slate-400 italic">Nenhum buquê cadastrado ainda.</td>
                                 </tr>
                             <% } %>
                         </tbody>
@@ -175,25 +206,109 @@
 
     <script>
         const VALOR_HORA_BUQUE = Number("<%= Number(config?.valorHora || 0) %>");
+        const MARGEM_PADRAO_BUQUE = Number("<%= Number(config?.margemPadrao || 40) %>");
 
-        function addLinhaFlor() {
+        function addLinhaFlor(florId = '', quantidade = '') {
             const c = document.getElementById('lista_flores_buque');
             const clone = c.querySelector('.linha-flor').cloneNode(true);
-            clone.querySelector('.select-flor').value = '';
-            clone.querySelector('.qtd-flor').value = '';
+            clone.querySelector('.select-flor').value = florId;
+            clone.querySelector('.qtd-flor').value = quantidade;
             c.appendChild(clone);
             bindCalc();
             calcBuque();
         }
 
-        function addLinhaExtra() {
+        function removerLinhaFlor(btn) {
+            const c = document.getElementById('lista_flores_buque');
+            const linhas = c.querySelectorAll('.linha-flor');
+            if (linhas.length > 1) {
+                btn.closest('.linha-flor').remove();
+            } else {
+                linhas[0].querySelector('.select-flor').value = '';
+                linhas[0].querySelector('.qtd-flor').value = '';
+            }
+            calcBuque();
+        }
+
+        function addLinhaExtra(insumoId = '', quantidade = '') {
             const c = document.getElementById('lista_extras_buque');
             const clone = c.querySelector('.linha-extra').cloneNode(true);
-            clone.querySelector('.select-extra').value = '';
-            clone.querySelector('.qtd-extra').value = '';
+            clone.querySelector('.select-extra').value = insumoId;
+            clone.querySelector('.qtd-extra').value = quantidade;
             c.appendChild(clone);
             bindCalc();
             calcBuque();
+        }
+
+        function removerLinhaExtra(btn) {
+            const c = document.getElementById('lista_extras_buque');
+            const linhas = c.querySelectorAll('.linha-extra');
+            if (linhas.length > 1) {
+                btn.closest('.linha-extra').remove();
+            } else {
+                linhas[0].querySelector('.select-extra').value = '';
+                linhas[0].querySelector('.qtd-extra').value = '';
+            }
+            calcBuque();
+        }
+
+        function limparLinhasDinamicas() {
+            const cFlores = document.getElementById('lista_flores_buque');
+            cFlores.querySelectorAll('.linha-flor').forEach((l, i) => { if (i > 0) l.remove(); });
+            cFlores.querySelector('.select-flor').value = '';
+            cFlores.querySelector('.qtd-flor').value = '';
+
+            const cExtras = document.getElementById('lista_extras_buque');
+            cExtras.querySelectorAll('.linha-extra').forEach((l, i) => { if (i > 0) l.remove(); });
+            cExtras.querySelector('.select-extra').value = '';
+            cExtras.querySelector('.qtd-extra').value = '';
+        }
+
+        function editarBuque(buque) {
+            document.getElementById('buque-id').value = buque.id;
+            document.getElementById('buque-nome').value = buque.nome;
+            document.getElementById('buque-tipo').value = buque.tipo;
+            document.getElementById('tempo_montagem_min').value = buque.tempoMontagemMin;
+            document.getElementById('margem_lucro').value = buque.margemLucro;
+
+            limparLinhasDinamicas();
+
+            if (buque.flores && buque.flores.length > 0) {
+                const primeira = document.querySelector('#lista_flores_buque .linha-flor');
+                primeira.querySelector('.select-flor').value = buque.flores[0].florId;
+                primeira.querySelector('.qtd-flor').value = buque.flores[0].quantidade;
+                for (let i = 1; i < buque.flores.length; i++) {
+                    addLinhaFlor(buque.flores[i].florId, buque.flores[i].quantidade);
+                }
+            }
+
+            if (buque.insumos && buque.insumos.length > 0) {
+                const primeira = document.querySelector('#lista_extras_buque .linha-extra');
+                primeira.querySelector('.select-extra').value = buque.insumos[0].insumoId;
+                primeira.querySelector('.qtd-extra').value = buque.insumos[0].quantidade;
+                for (let i = 1; i < buque.insumos.length; i++) {
+                    addLinhaExtra(buque.insumos[i].insumoId, buque.insumos[i].quantidade);
+                }
+            }
+
+            calcBuque();
+
+            document.getElementById('titulo-form').textContent = 'Editar Buquê #' + buque.id;
+            document.getElementById('btn-submit').textContent = 'Atualizar Buquê e Precificação';
+            document.getElementById('btn-cancelar').classList.remove('hidden');
+            document.getElementById('form-buque').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function cancelarEdicao() {
+            document.getElementById('form-buque').reset();
+            document.getElementById('buque-id').value = '';
+            document.getElementById('margem_lucro').value = MARGEM_PADRAO_BUQUE;
+            limparLinhasDinamicas();
+            calcBuque();
+
+            document.getElementById('titulo-form').textContent = 'Montar e Precificar Buquê';
+            document.getElementById('btn-submit').textContent = 'Salvar Buquê com Precificação Automática';
+            document.getElementById('btn-cancelar').classList.add('hidden');
         }
 
         function calcBuque() {

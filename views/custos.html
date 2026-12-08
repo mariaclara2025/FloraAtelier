@@ -21,7 +21,7 @@
 
     <main class="max-w-6xl mx-auto px-6 py-8 w-full flex-grow grid grid-cols-1 md:grid-cols-3 gap-8 items-start">
         <div class="bg-white border border-purple-100 rounded-3xl p-6 shadow-sm space-y-4">
-            <h3 class="font-serif text-lg font-bold text-slate-900">Novo Custo / Despesa Extra</h3>
+            <h3 id="titulo-form" class="font-serif text-lg font-bold text-slate-900">Novo Custo / Despesa Extra</h3>
             <p class="text-[11px] text-slate-400">
                 Para materiais e receitas de buquês com cálculo em cascata, use
                 <a href="/insumos" class="text-purple-600 font-semibold hover:underline">Insumos</a>,
@@ -36,61 +36,110 @@
                 </div>
             <% } %>
 
-            <form action="/custos" method="POST" class="space-y-4">
+            <form id="form-custo" action="/custos" method="POST" class="space-y-4">
+                <input type="hidden" name="id" id="custo-id">
+
                 <div class="space-y-1">
                     <label class="text-[10px] font-bold text-slate-400 uppercase">Descrição do Gasto</label>
-                    <input type="text" name="descricao" required placeholder="Ex: Taxa de entrega / Embalagem extra" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none">
+                    <input type="text" name="descricao" id="custo-descricao" required placeholder="Ex: Taxa de entrega / Embalagem extra" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none">
                 </div>
                 <div class="space-y-1">
                     <label class="text-[10px] font-bold text-slate-400 uppercase">Categoria</label>
-                    <input type="text" name="categoria" value="Operacional" placeholder="Ex: Operacional, Frete, Divulgação" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none">
+                    <input type="text" name="categoria" id="custo-categoria" value="Operacional" placeholder="Ex: Operacional, Frete, Divulgação" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none">
                 </div>
                 <div class="space-y-1">
                     <label class="text-[10px] font-bold text-slate-400 uppercase">Valor (R$)</label>
-                    <input type="number" step="0.01" name="valor" required placeholder="0.00" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none font-mono">
+                    <input type="number" step="0.01" name="valor" id="custo-valor" required placeholder="0.00" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none font-mono">
                 </div>
                 <div class="space-y-1">
                     <label class="text-[10px] font-bold text-slate-400 uppercase">Data</label>
-                    <input type="date" name="data" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none">
+                    <input type="date" name="data" id="custo-data" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs outline-none">
                 </div>
-                <button type="submit" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-3 rounded-xl transition-all uppercase">Registrar Custo</button>
+
+                <div class="flex gap-2">
+                    <button type="submit" id="btn-submit" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-3 rounded-xl transition-all uppercase">Registrar Custo</button>
+                    <button type="button" id="btn-cancelar" onclick="cancelarEdicao()" class="hidden px-4 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs py-3 rounded-xl transition-all uppercase">Cancelar</button>
+                </div>
             </form>
         </div>
 
         <div class="md:col-span-2 bg-white border border-purple-100 rounded-3xl shadow-sm overflow-hidden p-6 space-y-4">
             <h3 class="font-serif text-lg font-bold text-slate-900">Histórico de Custos</h3>
-            <table class="w-full text-left border-collapse">
-                <thead>
-                    <tr class="bg-slate-50 text-slate-400 text-[11px] font-bold uppercase border-b border-slate-100">
-                        <th class="py-3 px-4">Descrição</th>
-                        <th class="py-3 px-4">Data</th>
-                        <th class="py-3 px-4 text-right">Valor</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100 text-sm">
-                    <% if (typeof lista_custos !== 'undefined' && lista_custos && lista_custos.length > 0) { %>
-                        <% lista_custos.forEach(function(c) { %>
-                        <tr class="hover:bg-slate-50">
-                            <td class="py-3 px-4 font-semibold text-slate-900">
-                                <%= c.descricao %>
-                                <% if (c.categoria) { %>
-                                    <span class="ml-2 text-[10px] bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full"><%= c.categoria %></span>
-                                <% } %>
-                            </td>
-                            <td class="py-3 px-4 text-xs text-slate-400">
-                                <%= c.data instanceof Date ? c.data.toLocaleDateString('pt-BR') : c.data %>
-                            </td>
-                            <td class="py-3 px-4 text-right font-mono font-bold text-rose-500">R$ <%= Number(c.valor || 0).toFixed(2) %></td>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 text-slate-400 text-[11px] font-bold uppercase border-b border-slate-100">
+                            <th class="py-3 px-4">Descrição</th>
+                            <th class="py-3 px-4">Data</th>
+                            <th class="py-3 px-4 text-right">Valor</th>
+                            <th class="py-3 px-4 text-right">Ações</th>
                         </tr>
-                        <% }); %>
-                    <% } else { %>
-                    <tr>
-                        <td colspan="3" class="py-8 text-center text-xs text-slate-400 italic">Nenhum custo registrado.</td>
-                    </tr>
-                    <% } %>
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                        <% if (typeof lista_custos !== 'undefined' && lista_custos && lista_custos.length > 0) { %>
+                            <% lista_custos.forEach(function(c) { %>
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-3 px-4 font-semibold text-slate-900">
+                                    <%= c.descricao %>
+                                    <% if (c.categoria) { %>
+                                        <span class="ml-2 text-[10px] bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full"><%= c.categoria %></span>
+                                    <% } %>
+                                </td>
+                                <td class="py-3 px-4 text-xs text-slate-400">
+                                    <%= c.data instanceof Date ? c.data.toLocaleDateString('pt-BR') : c.data %>
+                                </td>
+                                <td class="py-3 px-4 text-right font-mono font-bold text-rose-500">R$ <%= Number(c.valor || 0).toFixed(2) %></td>
+                                <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+                                    <button type="button"
+                                        data-id="<%= c.id %>"
+                                        data-descricao="<%= c.descricao %>"
+                                        data-categoria="<%= c.categoria || 'Operacional' %>"
+                                        data-valor="<%= c.valor %>"
+                                        data-data="<%= c.data ? new Date(c.data).toISOString().split('T')[0] : '' %>"
+                                        onclick="editarCusto(this)"
+                                        class="text-[11px] font-bold text-purple-600 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-lg transition-colors">
+                                        Editar
+                                    </button>
+                                    <form action="/custos/excluir/<%= c.id %>" method="POST" class="inline" onsubmit="return confirm('Deseja realmente excluir este custo?');">
+                                        <button type="submit" class="text-[11px] font-bold text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg transition-colors">
+                                            Excluir
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            <% }); %>
+                        <% } else { %>
+                        <tr>
+                            <td colspan="4" class="py-8 text-center text-xs text-slate-400 italic">Nenhum custo registrado.</td>
+                        </tr>
+                        <% } %>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </main>
+
+    <script>
+        function editarCusto(btn) {
+            document.getElementById('custo-id').value = btn.dataset.id;
+            document.getElementById('custo-descricao').value = btn.dataset.descricao;
+            document.getElementById('custo-categoria').value = btn.dataset.categoria;
+            document.getElementById('custo-valor').value = btn.dataset.valor;
+            document.getElementById('custo-data').value = btn.dataset.data;
+
+            document.getElementById('titulo-form').textContent = 'Editar Custo #' + btn.dataset.id;
+            document.getElementById('btn-submit').textContent = 'Salvar Alterações';
+            document.getElementById('btn-cancelar').classList.remove('hidden');
+            document.getElementById('form-custo').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function cancelarEdicao() {
+            document.getElementById('form-custo').reset();
+            document.getElementById('custo-id').value = '';
+            document.getElementById('titulo-form').textContent = 'Novo Custo / Despesa Extra';
+            document.getElementById('btn-submit').textContent = 'Registrar Custo';
+            document.getElementById('btn-cancelar').classList.add('hidden');
+        }
+    </script>
 </body>
 </html>

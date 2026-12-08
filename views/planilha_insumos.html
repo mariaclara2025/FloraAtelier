@@ -34,13 +34,15 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <!-- Formulário de Insumo -->
-            <form action="/insumos" method="POST" class="bg-white border border-purple-100 rounded-3xl p-6 shadow-sm space-y-4">
-                <h2 class="font-serif text-lg font-bold text-slate-900">Cadastrar / Atualizar Insumo</h2>
+            <form id="form-insumo" action="/insumos" method="POST" class="bg-white border border-purple-100 rounded-3xl p-6 shadow-sm space-y-4">
+                <input type="hidden" name="id" id="insumo-id">
+
+                <h2 id="titulo-form" class="font-serif text-lg font-bold text-slate-900">Cadastrar / Atualizar Insumo</h2>
                 <p class="text-xs text-slate-400">Informe o valor total pago e a quantidade comprada. O valor unitário e os custos de flores/buquês são calculados na hora.</p>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-600 mb-1">Nome do Material / Insumo</label>
-                    <input type="text" name="nome" required placeholder="Ex.: Chenille, Arame floral, Embrulho coreano" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    <input type="text" id="insumo-nome" name="nome" required placeholder="Ex.: Chenille, Arame floral, Embrulho coreano" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
@@ -56,7 +58,7 @@
 
                 <div>
                     <label class="block text-xs font-bold text-slate-600 mb-1">Qtd. Disponível em Estoque (opcional)</label>
-                    <input type="number" step="0.01" min="0" name="qtd_disponivel" placeholder="Se vazio, usa a qtd. comprada" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    <input type="number" step="0.01" min="0" id="qtd_disponivel" name="qtd_disponivel" placeholder="Se vazio, usa a qtd. comprada" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
                 </div>
 
                 <div class="bg-purple-50 border border-purple-100 rounded-2xl p-3 flex justify-between items-center">
@@ -64,9 +66,14 @@
                     <span id="preview_unitario" class="font-mono text-sm font-bold text-purple-700">R$ 0.00</span>
                 </div>
 
-                <button type="submit" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-3 rounded-xl transition-all">
-                    Salvar e Recalcular Cascata
-                </button>
+                <div class="flex gap-2">
+                    <button type="submit" id="btn-submit" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-3 rounded-xl transition-all">
+                        Salvar e Recalcular Cascata
+                    </button>
+                    <button type="button" id="btn-cancelar" onclick="cancelarEdicao()" class="hidden px-4 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs py-3 rounded-xl transition-all">
+                        Cancelar
+                    </button>
+                </div>
             </form>
 
             <!-- Tabela de Insumos -->
@@ -81,7 +88,7 @@
                                 <th class="py-3 px-4">Estoque</th>
                                 <th class="py-3 px-4">Custo Total</th>
                                 <th class="py-3 px-4">Unitário</th>
-                                <th class="py-3 px-4 text-center">Ação</th>
+                                <th class="py-3 px-4 text-center">Ações</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-sm">
@@ -95,9 +102,21 @@
                                     </td>
                                     <td class="py-3 px-4 font-mono text-xs">R$ <%= Number(ins.custoTotal || 0).toFixed(2) %></td>
                                     <td class="py-3 px-4 font-mono font-bold text-purple-700">R$ <%= Number(ins.precoUnitario || 0).toFixed(2) %></td>
-                                    <td class="py-3 px-4 text-center">
-                                        <form action="/insumos/excluir/<%= ins.id %>" method="POST" class="inline">
-                                            <button type="submit" class="text-xs font-bold text-rose-500 hover:underline">Excluir</button>
+                                    <td class="py-3 px-4 text-center whitespace-nowrap space-x-1">
+                                        <button type="button"
+                                            data-id="<%= ins.id %>"
+                                            data-nome="<%= ins.nome %>"
+                                            data-qtd-total="<%= ins.qtdTotal %>"
+                                            data-qtd-disponivel="<%= ins.qtdDisponivel %>"
+                                            data-custo-total="<%= ins.custoTotal %>"
+                                            onclick="editarInsumo(this)"
+                                            class="text-xs font-bold text-purple-600 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-lg transition-colors">
+                                            Editar
+                                        </button>
+                                        <form action="/insumos/excluir/<%= ins.id %>" method="POST" class="inline" onsubmit="return confirm('Deseja realmente excluir este insumo?');">
+                                            <button type="submit" class="text-xs font-bold text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg transition-colors">
+                                                Excluir
+                                            </button>
                                         </form>
                                     </td>
                                 </tr>
@@ -127,6 +146,30 @@
         }
         qtdInput.addEventListener('input', atualizarUnitarioPreview);
         custoInput.addEventListener('input', atualizarUnitarioPreview);
+
+        function editarInsumo(btn) {
+            document.getElementById('insumo-id').value = btn.dataset.id;
+            document.getElementById('insumo-nome').value = btn.dataset.nome;
+            qtdInput.value = btn.dataset.qtdTotal;
+            document.getElementById('qtd_disponivel').value = btn.dataset.qtdDisponivel;
+            custoInput.value = btn.dataset.custoTotal;
+
+            atualizarUnitarioPreview();
+
+            document.getElementById('titulo-form').textContent = 'Editar Insumo #' + btn.dataset.id;
+            document.getElementById('btn-submit').textContent = 'Atualizar e Recalcular Cascata';
+            document.getElementById('btn-cancelar').classList.remove('hidden');
+            document.getElementById('form-insumo').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function cancelarEdicao() {
+            document.getElementById('form-insumo').reset();
+            document.getElementById('insumo-id').value = '';
+            previewEl.textContent = 'R$ 0.00';
+            document.getElementById('titulo-form').textContent = 'Cadastrar / Atualizar Insumo';
+            document.getElementById('btn-submit').textContent = 'Salvar e Recalcular Cascata';
+            document.getElementById('btn-cancelar').classList.add('hidden');
+        }
     </script>
 </body>
 </html>

@@ -3,15 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Flora Atelier - Novo Produto</title>
+    <title>Flora Atelier - Novo Produto / Vitrine</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-50 font-sans text-slate-800 antialiased min-h-screen flex flex-col justify-between">
-    <main class="max-w-2xl mx-auto px-6 py-12 w-full flex-grow">
+    <main class="max-w-4xl mx-auto px-6 py-10 w-full flex-grow space-y-8">
         <div class="bg-white border border-purple-100 rounded-3xl shadow-sm p-8 space-y-6">
-            <div class="border-b border-slate-100 pb-4">
-                <h1 class="font-serif text-xl font-bold text-slate-900">Cadastrar Novo Produto</h1>
-                <p class="text-xs text-slate-400">Selecione um buquê já precificado para complementar os dados ou crie um item avulso.</p>
+            <div class="border-b border-slate-100 pb-4 flex justify-between items-center">
+                <div>
+                    <h1 id="titulo-form" class="font-serif text-xl font-bold text-slate-900">Cadastrar / Editar Produto da Vitrine</h1>
+                    <p class="text-xs text-slate-400">Selecione um buquê já precificado para complementar os dados ou crie um item avulso.</p>
+                </div>
+                <a href="/dashboard" class="text-xs font-semibold text-slate-500 hover:text-purple-600">← Dashboard</a>
             </div>
 
             <% if (typeof mensagem !== 'undefined' && mensagem) { %>
@@ -20,11 +23,11 @@
                 </div>
             <% } %>
 
-            <form action="/novo_produto" method="POST" class="space-y-4">
+            <form id="form-produto" action="/novo_produto" method="POST" class="space-y-4">
                 <input type="hidden" name="id" id="produto_id">
 
                 <div class="space-y-1">
-                    <label class="text-xs font-bold text-purple-700 uppercase">Vincular Buquê já Precificado</label>
+                    <label class="text-xs font-bold text-purple-700 uppercase">Vincular / Editar Produto Existente</label>
                     <select id="select-buque-existente" class="w-full bg-purple-50 border border-purple-200 rounded-xl px-4 py-3 text-sm text-slate-700 outline-none focus:ring-2 focus:ring-purple-400">
                         <option value="">-- Criar novo produto avulso do zero --</option>
                         <% (typeof produtos !== 'undefined' ? produtos : []).forEach(p => { %>
@@ -34,7 +37,8 @@
                                 data-preco="<%= Number(p.preco || 0).toFixed(2) %>"
                                 data-tipo="<%= p.tipo || '' %>"
                                 data-tamanho="<%= p.tamanho || '' %>"
-                                data-cor="<%= p.corPrincipal || '' %>">
+                                data-cor="<%= p.corPrincipal || '' %>"
+                                data-imagem="<%= p.imagem || '' %>">
                                 <%= p.nome %> (R$ <%= Number(p.preco || 0).toFixed(2) %>)
                             </option>
                         <% }) %>
@@ -69,25 +73,83 @@
                         <input type="text" name="cor_principal" placeholder="Ex: Vermelho, Amarelo, Pastel" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm outline-none">
                     </div>
                 </div>
-                <div class="space-y-1">
+                <div class="space-y-2">
                     <label class="text-xs font-bold text-slate-500 uppercase">Imagem do Produto</label>
                     <input type="file" id="seletor-imagem" accept="image/*" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-500 outline-none file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:uppercase file:bg-purple-50 file:text-purple-700 hover:file:bg-purple-100 file:cursor-pointer transition-all">
                     <input type="hidden" name="imagem" id="imagem-base64">
+
+                    <div id="preview-imagem-box" class="hidden pt-1 flex items-center gap-3">
+                        <img id="preview-imagem" src="" alt="Preview" class="w-16 h-16 object-cover rounded-xl border border-purple-100">
+                        <span class="text-[11px] text-slate-400">Pré-visualização da foto do produto</span>
+                    </div>
                 </div>
                 <div class="pt-4 flex gap-4">
-                    <a href="/novo_produto" class="w-1/3 bg-slate-100 text-slate-600 font-bold text-xs py-3.5 rounded-xl text-center uppercase tracking-wider flex items-center justify-center">Cancelar</a>
-                    <button type="submit" class="w-2/3 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-3.5 rounded-xl uppercase tracking-wider transition-all">Salvar Produto</button>
+                    <button type="button" onclick="limparFormulario()" class="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs py-3.5 rounded-xl text-center uppercase tracking-wider transition-all">Limpar / Novo</button>
+                    <button type="submit" id="btn-submit" class="w-2/3 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-3.5 rounded-xl uppercase tracking-wider transition-all">Salvar Produto</button>
                 </div>
             </form>
+        </div>
+
+        <!-- Lista rápida dos produtos cadastrados para editar/excluir -->
+        <div class="bg-white border border-purple-100 rounded-3xl shadow-sm p-6 space-y-4">
+            <h2 class="font-serif text-lg font-bold text-slate-900">Produtos Ativos na Vitrine</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 text-slate-400 text-[11px] font-bold uppercase border-b border-slate-100">
+                            <th class="py-3 px-4">Produto</th>
+                            <th class="py-3 px-4">Tipo</th>
+                            <th class="py-3 px-4">Preço</th>
+                            <th class="py-3 px-4 text-center">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                        <% if (typeof produtos !== 'undefined' && produtos.length > 0) { %>
+                            <% produtos.forEach(p => { %>
+                            <tr class="hover:bg-slate-50">
+                                <td class="py-3 px-4 font-semibold text-slate-900 flex items-center gap-3">
+                                    <% if (p.imagem) { %>
+                                        <img src="<%= p.imagem %>" alt="<%= p.nome %>" class="w-10 h-10 rounded-lg object-cover border border-slate-100">
+                                    <% } %>
+                                    <span><%= p.nome %></span>
+                                </td>
+                                <td class="py-3 px-4 text-xs text-purple-600 font-semibold"><%= p.tipo %></td>
+                                <td class="py-3 px-4 font-mono font-bold text-slate-900">R$ <%= Number(p.preco || 0).toFixed(2) %></td>
+                                <td class="py-3 px-4 text-center whitespace-nowrap space-x-1">
+                                    <button type="button"
+                                        onclick="selecionarParaEditar('<%= p.id %>')"
+                                        class="text-xs font-bold text-purple-600 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-lg transition-colors">
+                                        Editar
+                                    </button>
+                                    <a href="/excluir_produto/<%= p.id %>"
+                                       onclick="return confirm('Deseja realmente excluir este produto?');"
+                                       class="inline-block text-xs font-bold text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg transition-colors">
+                                        Excluir
+                                    </a>
+                                </td>
+                            </tr>
+                            <% }) %>
+                        <% } else { %>
+                            <tr>
+                                <td colspan="4" class="py-6 text-center text-xs text-slate-400 italic">Nenhum produto cadastrado.</td>
+                            </tr>
+                        <% } %>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </main>
 
     <script>
-        document.getElementById('select-buque-existente').addEventListener('change', function () {
-            const opt = this.options[this.selectedIndex];
+        const selectBuque = document.getElementById('select-buque-existente');
+        const previewBox = document.getElementById('preview-imagem-box');
+        const previewImg = document.getElementById('preview-imagem');
+
+        function preencherCamposDoSelect() {
+            const opt = selectBuque.options[selectBuque.selectedIndex];
             const campoId = document.getElementById('produto_id');
 
-            if (!opt.value) {
+            if (!opt || !opt.value) {
                 campoId.value = '';
                 document.querySelector('[name="nome"]').value = '';
                 document.querySelector('[name="descricao"]').value = '';
@@ -95,6 +157,10 @@
                 document.querySelector('[name="tipo"]').value = '';
                 document.querySelector('[name="tamanho"]').value = '';
                 document.querySelector('[name="cor_principal"]').value = '';
+                document.getElementById('imagem-base64').value = '';
+                previewBox.classList.add('hidden');
+                document.getElementById('titulo-form').textContent = 'Cadastrar Novo Produto';
+                document.getElementById('btn-submit').textContent = 'Salvar Produto';
                 return;
             }
 
@@ -105,7 +171,32 @@
             document.querySelector('[name="tipo"]').value = opt.dataset.tipo || '';
             document.querySelector('[name="tamanho"]').value = opt.dataset.tamanho || '';
             document.querySelector('[name="cor_principal"]').value = opt.dataset.cor || '';
-        });
+            document.getElementById('imagem-base64').value = '';
+
+            if (opt.dataset.imagem) {
+                previewImg.src = opt.dataset.imagem;
+                previewBox.classList.remove('hidden');
+            } else {
+                previewBox.classList.add('hidden');
+            }
+
+            document.getElementById('titulo-form').textContent = 'Editar Produto #' + opt.value;
+            document.getElementById('btn-submit').textContent = 'Salvar Alterações';
+        }
+
+        function selecionarParaEditar(id) {
+            selectBuque.value = String(id);
+            preencherCamposDoSelect();
+            document.getElementById('form-produto').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function limparFormulario() {
+            selectBuque.value = '';
+            document.getElementById('seletor-imagem').value = '';
+            preencherCamposDoSelect();
+        }
+
+        selectBuque.addEventListener('change', preencherCamposDoSelect);
 
         document.getElementById('seletor-imagem').addEventListener('change', function(event) {
             const file = event.target.files[0];
@@ -114,6 +205,8 @@
             const reader = new FileReader();
             reader.onload = function(e) {
                 document.getElementById('imagem-base64').value = e.target.result;
+                previewImg.src = e.target.result;
+                previewBox.classList.remove('hidden');
             };
             reader.readAsDataURL(file);
         });

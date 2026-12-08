@@ -25,6 +25,9 @@
             <div class="flex flex-wrap items-center gap-5 text-xs font-semibold">
                 <a href="/catalogo" class="text-slate-600 hover:text-purple-600">Ver Vitrine</a>
                 <a href="/pedidos" class="text-slate-600 hover:text-purple-600">Gerir Pedidos</a>
+                <a href="/insumos" class="text-slate-600 hover:text-purple-600">Insumos</a>
+                <a href="/flores" class="text-slate-600 hover:text-purple-600">Flores</a>
+                <a href="/precificacao" class="text-slate-600 hover:text-purple-600">Precificação</a>
                 <a href="/custos" class="text-slate-600 hover:text-purple-600">Custos</a>
                 <a href="/relatorio.pdf?tipo=semanal" target="_blank" class="bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 px-3 py-1.5 rounded-lg transition-colors">
                     📄 PDF Semanal
@@ -33,8 +36,8 @@
                     📊 PDF Mensal
                 </a>
                 <a href="/admin/feedbacks" class="text-slate-600 hover:text-purple-600 transition-colors">
-            Avaliar Feedbacks
-            </a>
+                    Avaliar Feedbacks
+                </a>
                 <a href="/logout" class="text-rose-500 hover:underline">Sair</a>
             </div>
         </div>
@@ -85,7 +88,7 @@
 
         <div class="bg-white border border-purple-100 rounded-3xl shadow-sm overflow-hidden p-6 space-y-4">
             <div class="flex flex-wrap justify-between items-center border-b border-slate-100 pb-4 gap-2">
-                <h3 class="font-serif text-lg font-bold text-slate-900">Produtos Cadastrados</h3>
+                <h3 class="font-serif text-lg font-bold text-slate-900">Produtos Cadastrados (Vitrine & Catálogo)</h3>
                 <span class="text-xs text-slate-400">Custo, margem e preço sincronizados</span>
             </div>
             <div class="overflow-x-auto">
@@ -114,8 +117,28 @@
                                 <td class="py-3 px-4 font-mono text-xs text-slate-600">R$ <%= Number(p.custoProducao || 0).toFixed(2) %></td>
                                 <td class="py-3 px-4 font-mono text-xs text-purple-700"><%= Number(p.margemLucro || 0).toFixed(1) %>%</td>
                                 <td class="py-3 px-4 font-mono font-bold text-slate-900">R$ <%= Number(p.preco || 0).toFixed(2) %></td>
-                                <td class="py-3 px-4 text-center">
-                                    <a href="/excluir_produto/<%= p.id %>" class="text-xs font-bold text-rose-500 hover:underline">Excluir</a>
+                                <td class="py-3 px-4 text-center whitespace-nowrap space-x-1">
+                                    <button type="button"
+                                        data-produto="<%= JSON.stringify({
+                                            id: p.id,
+                                            nome: p.nome,
+                                            descricao: p.descricao || '',
+                                            tipo: p.tipo || 'Buquê Completo',
+                                            tamanho: p.tamanho || 'Médio',
+                                            corPrincipal: p.corPrincipal || 'Variado',
+                                            preco: p.preco || 0,
+                                            precoManual: Boolean(p.precoManual),
+                                            imagem: p.imagem || ''
+                                        }) %>"
+                                        onclick="abrirModalEditarProduto(JSON.parse(this.dataset.produto))"
+                                        class="text-xs font-bold text-purple-600 hover:text-purple-800 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-lg transition-colors">
+                                        Editar
+                                    </button>
+                                    <a href="/excluir_produto/<%= p.id %>"
+                                       onclick="return confirm('Deseja realmente excluir este produto da vitrine?');"
+                                       class="inline-block text-xs font-bold text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg transition-colors">
+                                        Excluir
+                                    </a>
                                 </td>
                             </tr>
                             <% }); %>
@@ -130,8 +153,97 @@
         </div>
     </main>
 
+    <!-- Modal de Edição de Produto da Vitrine -->
+    <div id="modal-editar-produto" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+        <div class="bg-white border border-purple-100 rounded-3xl max-w-lg w-full p-6 shadow-xl space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+                <h3 id="modal-titulo-produto" class="font-serif text-lg font-bold text-slate-900">Editar Produto</h3>
+                <button type="button" onclick="fecharModalEditarProduto()" class="text-slate-400 hover:text-slate-700 font-bold text-sm">✕</button>
+            </div>
+
+            <form action="/novo_produto" method="POST" class="space-y-3">
+                <input type="hidden" name="id" id="edit-prod-id">
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Nome do Produto</label>
+                    <input type="text" name="nome" id="edit-prod-nome" required class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">Descrição (Vitrine)</label>
+                    <textarea name="descricao" id="edit-prod-descricao" rows="2" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm"></textarea>
+                </div>
+
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">Tipo</label>
+                        <input type="text" name="tipo" id="edit-prod-tipo" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">Tamanho</label>
+                        <input type="text" name="tamanho" id="edit-prod-tamanho" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">Cor Principal</label>
+                        <input type="text" name="cor_principal" id="edit-prod-cor" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 items-end">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 mb-1">Preço de Venda (R$)</label>
+                        <input type="number" step="0.01" min="0" name="preco" id="edit-prod-preco" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono">
+                    </div>
+                    <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 pb-2 cursor-pointer">
+                        <input type="checkbox" name="preco_manual" id="edit-prod-manual" value="true" class="rounded text-purple-600">
+                        Manter preço manual fixo
+                    </label>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">URL / Caminho da Imagem (opcional)</label>
+                    <input type="text" name="imagem" id="edit-prod-imagem" placeholder="Deixe como está para manter a foto atual" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm">
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="fecharModalEditarProduto()" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs rounded-xl">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl">
+                        Salvar Alterações
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <footer class="text-slate-400 text-[11px] py-6 text-center border-t border-slate-100 bg-white">
         &copy; 2026 Flora Atelier • Módulo Administrativo.
     </footer>
+
+    <script>
+        function abrirModalEditarProduto(prod) {
+            document.getElementById('modal-titulo-produto').textContent = 'Editar Produto #' + prod.id;
+            document.getElementById('edit-prod-id').value = prod.id;
+            document.getElementById('edit-prod-nome').value = prod.nome;
+            document.getElementById('edit-prod-descricao').value = prod.descricao;
+            document.getElementById('edit-prod-tipo').value = prod.tipo;
+            document.getElementById('edit-prod-tamanho').value = prod.tamanho;
+            document.getElementById('edit-prod-cor').value = prod.corPrincipal;
+            document.getElementById('edit-prod-preco').value = prod.preco;
+            document.getElementById('edit-prod-manual').checked = prod.precoManual;
+            document.getElementById('edit-prod-imagem').value = prod.imagem;
+
+            const modal = document.getElementById('modal-editar-produto');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function fecharModalEditarProduto() {
+            const modal = document.getElementById('modal-editar-produto');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+    </script>
 </body>
 </html>
